@@ -31,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   misspelled field name in a partial `lookup` dtype, or in a `lookup_path` path
   passed with `dtype`, now gives nulls instead of an error.
 - Updated the bundled `serde_json` crate to 1.0.157 to clear RUSTSEC-2026-0649,
-  RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+  RUSTSEC-2026-0650 and RUSTSEC-2026-0659, and the bundled `serde` crates to
+  1.0.230, replacing the yanked 1.0.229.
 
 ### Fixed
 
