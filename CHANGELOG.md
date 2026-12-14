@@ -30,6 +30,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read. Fields that the schema lists are still checked during planning. A
   misspelled field name in a partial `lookup` dtype, or in a `lookup_path` path
   passed with `dtype`, now gives nulls instead of an error.
+- Updated the bundled `maxminddb` crate to 0.34.0, which changes how some
+  unusual or corrupt databases behave. A database whose metadata omits the
+  optional `languages` key now opens. Previously, lookups on it failed with
+  ``missing field `languages` ``. A database whose metadata `description` map
+  repeats a language key now fails to open with a `duplicate key` error.
+  Previously, it opened normally. A lookup in a corrupt search tree, where an
+  address uses every bit without reaching a record, now fails. Previously, it
+  returned null. A whole-record `lookup` on a known database type, such as
+  GeoLite2-ASN, now fails when a record stores a map key as bytes instead of a
+  string. Previously, it decoded the record. `lookup_path` and `lookup` with a
+  `dtype` already failed. A value with extended type byte 0 now fails a lookup
+  that selects it, or that has to skip over it to reach a selected field.
+  Previously, it decoded as null or as a struct of nulls. A lookup whose
+  selected fields all come before that value still succeeds. Each new failure
+  raises a `ComputeError` for the whole expression, even with `strict=False`.
 - Updated the bundled `serde_json` crate to 1.0.157 to clear RUSTSEC-2026-0649,
   RUSTSEC-2026-0650 and RUSTSEC-2026-0659, and the bundled `serde` crates to
   1.0.230, replacing the yanked 1.0.229.

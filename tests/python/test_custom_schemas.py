@@ -10,6 +10,7 @@ import pytest
 import maxminddb_polars as mmp
 
 DATABASES = Path(__file__).parents[1] / "data" / "test-data"
+BAD_DATA = Path(__file__).parents[1] / "data" / "bad-data"
 CUSTOM_DB = DATABASES / "MaxMind-DB-test-decoder.mmdb"
 CITY_DB = DATABASES / "GeoIP2-City-Test.mmdb"
 ENTERPRISE_DB = DATABASES / "GeoIP2-Enterprise-Test.mmdb"
@@ -819,7 +820,124 @@ def test_unknown_whole_record_requires_a_struct_dtype() -> None:
         scalar.collect_schema()
 
 
-def write_mmdb(path: Path, database_type: str, records: dict[int, Any]) -> None:
+@pytest.mark.parametrize("strict", [True, False])
+def test_repeated_description_language_fails_to_open(strict: bool) -> None:
+    database = BAD_DATA / "libmaxminddb" / "libmaxminddb-repeated-description-key.mmdb"
+    expression = mmp.lookup_path("ip", database, ["ip"], dtype=pl.String, strict=strict)
+
+    with pytest.raises(
+        pl.exceptions.ComputeError,
+        match="duplicate key `en` in metadata field `description`",
+    ):
+        pl.DataFrame({"ip": ["1.1.1.1"]}).select(expression)
+
+
+def test_database_without_languages_metadata_opens(tmp_path: Path) -> None:
+    database = tmp_path / "no-languages.mmdb"
+    write_mmdb(database, "Custom-No-Languages", {1: {"n": 1}}, languages=False)
+    frame = pl.DataFrame({"ip": ["1.0.0.1", "2.0.0.1"]})
+
+    result = frame.select(
+        scalar=mmp.lookup_path("ip", database, ["n"], dtype=pl.UInt16),
+        record=mmp.lookup("ip", database, dtype={"n": pl.UInt16}),
+    )
+
+    assert result.to_dict(as_series=False) == {
+        "scalar": [1, None],
+        "record": [{"n": 1}, None],
+    }
+
+
+@pytest.mark.parametrize("strict", [True, False])
+@pytest.mark.parametrize("projection", [False, True])
+def test_search_tree_without_a_record_fails_even_when_not_strict(
+    tmp_path: Path, strict: bool, projection: bool
+) -> None:
+    database = tmp_path / "unterminated.mmdb"
+    write_unterminated_tree_mmdb(database)
+    expression = (
+        mmp.lookup("ip", database, dtype={"n": pl.UInt16}, strict=strict)
+        if projection
+        else mmp.lookup_path("ip", database, ["n"], dtype=pl.UInt16, strict=strict)
+    )
+
+    with pytest.raises(
+        pl.exceptions.ComputeError,
+        match="used the full address bit length without reaching a record",
+    ):
+        pl.DataFrame({"ip": ["0.0.0.0"]}).select(expression)
+
+
+def test_bytes_map_key_fails_known_whole_record(tmp_path: Path) -> None:
+    database = tmp_path / "asn.mmdb"
+    field = "autonomous_system_number"
+    # Encode the number as uint32 so the known record decodes it directly.
+    record = (
+        mmdb_control(7, 2)
+        + mmdb_control(4, len(field))
+        + field.encode()
+        + mmdb_uint(1, 6)
+        + encode_mmdb("autonomous_system_organization")
+        + encode_mmdb("Example")
+    )
+    write_mmdb(database, "GeoLite2-ASN", {1: record})
+    frame = pl.DataFrame({"ip": ["1.0.0.1"]})
+
+    with pytest.raises(
+        pl.exceptions.ComputeError, match="expected string map key, got type 4"
+    ):
+        frame.select(mmp.lookup("ip", database))
+    # Projected decoding already rejected a bytes key.
+    for expression in [
+        mmp.lookup("ip", database, dtype={field: pl.UInt32}),
+        mmp.lookup_path("ip", database, [field]),
+    ]:
+        with pytest.raises(pl.exceptions.ComputeError, match="got type 4"):
+            frame.select(expression)
+
+
+def test_extended_type_zero_fails_when_selected(tmp_path: Path) -> None:
+    database = tmp_path / "extended-zero.mmdb"
+    write_mmdb(database, "Custom-Extended-Zero", {1: {"a": 1, "m": b"\x00\x00"}})
+    frame = pl.DataFrame({"ip": ["1.0.0.1"]})
+    inner = pl.Struct({"x": pl.UInt32})
+
+    unselected = frame.select(mmp.lookup("ip", database, dtype={"a": pl.UInt32}))
+    assert unselected.to_series().to_list() == [{"a": 1}]
+    for expression in [
+        mmp.lookup("ip", database, dtype={"a": pl.UInt32, "m": inner}),
+        mmp.lookup_path("ip", database, ["m"], dtype=inner),
+    ]:
+        with pytest.raises(
+            pl.exceptions.ComputeError, match="invalid extended type byte 0"
+        ):
+            frame.select(expression)
+
+
+def test_extended_type_zero_fails_when_skipped(tmp_path: Path) -> None:
+    # The bad value comes before the selected field, so the reader has to skip
+    # over it, and skipping reads its type.
+    database = tmp_path / "extended-zero-first.mmdb"
+    write_mmdb(database, "Custom-Extended-Zero", {1: {"m": b"\x00\x00", "a": 1}})
+    frame = pl.DataFrame({"ip": ["1.0.0.1"]})
+
+    for expression in [
+        mmp.lookup("ip", database, dtype={"a": pl.UInt32}),
+        mmp.lookup_path("ip", database, ["a"], dtype=pl.UInt32),
+    ]:
+        with pytest.raises(
+            pl.exceptions.ComputeError, match="invalid extended type byte 0"
+        ):
+            frame.select(expression)
+
+
+def write_mmdb(
+    path: Path,
+    database_type: str,
+    records: dict[int, Any],
+    *,
+    languages: bool = True,
+) -> None:
     """Write an IPv4 MMDB that maps each first octet to one record."""
     data = b""
     offsets = {}
@@ -851,20 +969,41 @@ def write_mmdb(path: Path, database_type: str, records: dict[int, Any]) -> None:
         return number.to_bytes(3, "big")
 
     tree = b"".join(record_bytes(left) + record_bytes(right) for left, right in nodes)
-    metadata = encode_mmdb(
-        {
-            "binary_format_major_version": 2,
-            "binary_format_minor_version": 0,
-            "build_epoch": mmdb_uint(1_700_000_000, 9),
-            "database_type": database_type,
-            "description": {},
-            "ip_version": 4,
-            "languages": [],
-            "node_count": mmdb_uint(len(nodes), 6),
-            "record_size": 24,
-        }
-    )
+    metadata = mmdb_metadata(database_type, len(nodes), languages=languages)
     path.write_bytes(tree + bytes(16) + data + b"\xab\xcd\xefMaxMind.com" + metadata)
+
+
+def write_unterminated_tree_mmdb(path: Path) -> None:
+    """Write an IPv4 MMDB whose left spine is one node deeper than 32 bits.
+
+    Looking up 0.0.0.0 uses every address bit and ends on a node, not a record.
+    """
+    node_count = 33
+    no_data = node_count.to_bytes(3, "big")
+    tree = b"".join(
+        (index + 1).to_bytes(3, "big") + no_data for index in range(node_count)
+    )
+    record = encode_mmdb({"n": 1})
+    metadata = mmdb_metadata("Custom-Unterminated", node_count)
+    path.write_bytes(tree + bytes(16) + record + b"\xab\xcd\xefMaxMind.com" + metadata)
+
+
+def mmdb_metadata(
+    database_type: str, node_count: int, *, languages: bool = True
+) -> bytes:
+    metadata: dict[str, Any] = {
+        "binary_format_major_version": 2,
+        "binary_format_minor_version": 0,
+        "build_epoch": mmdb_uint(1_700_000_000, 9),
+        "database_type": database_type,
+        "description": {},
+        "ip_version": 4,
+        "node_count": mmdb_uint(node_count, 6),
+        "record_size": 24,
+    }
+    if languages:
+        metadata["languages"] = []
+    return encode_mmdb(metadata)
 
 
 def encode_mmdb(value: Any) -> bytes:
