@@ -1123,7 +1123,7 @@ mod tests {
         let input = series(&values);
         assert_eq!(
             fixtures.len(),
-            29,
+            55,
             "expected the complete corruption corpus"
         );
         for database in fixtures {
