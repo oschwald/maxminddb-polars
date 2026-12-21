@@ -40,7 +40,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
-      SMOKE_POLARS_VERSIONS: 1.43.2 1.44.1 1.44.2 2.0.0 2.1.0
+      SMOKE_POLARS_VERSIONS: 1.43.2 1.44.1 1.44.2 2.0.0 2.1.0 2.2.0
     strategy:
       fail-fast: false
       matrix:
@@ -144,11 +144,13 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.10", "3.15"]
-        polars: ["1.43.2", "1.44.1", "1.44.2", "2.0.0", "2.1.0"]
+        polars: ["1.43.2", "1.44.1", "1.44.2", "2.0.0", "2.1.0", "2.2.0"]
         exclude:
-          # Polars 2.1 requires Python 3.11 or later.
+          # Polars 2.1 and later require Python 3.11 or later.
           - python: "3.10"
             polars: "2.1.0"
+          - python: "3.10"
+            polars: "2.2.0"
           # Polars 1.x installs on Python 3.15, but its Series namespace
           # methods, such as `Series.list.first()`, return None there.
           - python: "3.15"
@@ -244,7 +246,7 @@ jobs:
           python -m pip wheel --no-deps --wheel-dir sdist-wheel dist/*.tar.gz
           python scripts/inspect_artifacts.py sdist-wheel/*.whl
           python -m pip install --no-index --no-deps sdist-wheel/*.whl
-          for polars_version in 1.44.2 2.0.0 2.1.0; do
+          for polars_version in 1.44.2 2.0.0 2.1.0 2.2.0; do
             python -m pip install "polars==$polars_version"
             python -m pip check
             python scripts/smoke_wheel.py

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Added Python 3.15 support. Python 3.15 requires Polars 2.0 or later, because
   some of Polars 1.x's own Series methods return None there.
+- Added Python Polars 2.2 support. Polars 2.2 requires Python 3.11 or later.
+  Python 3.10 installs Polars 2.0.
 
 ### Changed
 
