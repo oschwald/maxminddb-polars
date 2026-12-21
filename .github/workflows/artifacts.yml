@@ -102,6 +102,7 @@ jobs:
           python -m pip install --no-index --no-deps dist/*.whl
           for polars_version in $SMOKE_POLARS_VERSIONS; do
             python -m pip install --only-binary :all: "polars==$polars_version"
+            python -m pip check
             python scripts/smoke_wheel.py
           done
       # musllinux wheels cannot load on the glibc runner, so install them into a
@@ -123,6 +124,7 @@ jobs:
               python -m pip install --no-index --no-deps dist/*.whl
               for polars_version in $SMOKE_POLARS_VERSIONS; do
                 python -m pip install --only-binary :all: "polars==$polars_version"
+                python -m pip check
                 python scripts/smoke_wheel.py
               done
             '
@@ -174,6 +176,7 @@ jobs:
         run: |
           python -m pip install "polars==$POLARS_VERSION"
           python -m pip install --no-index --no-deps dist/*.whl
+          python -m pip check
       - name: Smoke-test abi3 wheel
         shell: bash
         run: |
@@ -243,6 +246,7 @@ jobs:
           python -m pip install --no-index --no-deps sdist-wheel/*.whl
           for polars_version in 1.44.2 2.0.0 2.1.0; do
             python -m pip install "polars==$polars_version"
+            python -m pip check
             python scripts/smoke_wheel.py
           done
       - name: Write checksums
