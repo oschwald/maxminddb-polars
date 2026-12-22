@@ -82,6 +82,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evaluation still holds it, and the cache evicts the least recently used
   snapshot rather than the oldest one. Opening a database no longer blocks
   lookups against databases that are already cached.
+- Lookups now follow a four-byte data pointer whose first byte is 0x3D, 0x3E or
+  0x3F. Previously, such a pointer could raise a decoding error or return the
+  wrong value. The fix comes from the bundled `maxminddb` crate.
 
 ## [0.4.0] - 2026-11-07
 
