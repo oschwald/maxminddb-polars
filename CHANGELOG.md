@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read. Fields that the schema lists are still checked during planning. A
   misspelled field name in a partial `lookup` dtype, or in a `lookup_path` path
   passed with `dtype`, now gives nulls instead of an error.
-- Updated the bundled `maxminddb` crate to 0.34.0, which changes how some
+- Updated the bundled `maxminddb` crate to 0.34.1, which changes how some
   unusual or corrupt databases behave. A database whose metadata omits the
   optional `languages` key now opens. Previously, lookups on it failed with
   ``missing field `languages` ``. A database whose metadata `description` map
