@@ -35,6 +35,12 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    ignore:
+      # Polars 2.1+ needs Python 3.11, so its update cannot resolve. Remove when Python 3.10 support ends.
+      - dependency-name: polars
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
     groups:
       python-dev-tools:
         patterns:
