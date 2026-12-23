@@ -20,7 +20,7 @@ extension-module = ["pyo3/extension-module"]
 fuzzing = ["dep:serde_json"]
 
 [dependencies]
-maxminddb = "=0.34.0"
+maxminddb = "=0.34.1"
 polars = { version = "=0.55.2", default-features = false, features = [
     "dtype-array",
     "dtype-categorical",
